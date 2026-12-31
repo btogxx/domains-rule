@@ -63,7 +63,7 @@ tmpdir=$(mktemp -d)
 update_cnt=0
 
 complete_wget -q \
-	"https://cokebar.github.io/gfwlist2dnsmasq/gfwlist_domain.txt" \
+	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/gfwlist/gfwlist.txt" \
 	$tmpdir/gfwlist_domain.txt && {
 compare_ff $tmpdir/gfwlist_domain.txt cache/gfwlist_domain.txt ||
 	{
@@ -153,6 +153,7 @@ rm -f $tmpf
 [ $update_cnt -eq 0 ] && exit 0
 
 mkdir -p release/clash/classical
+mkdir -p release/clash/domain
 
 {
 	echo payload:
@@ -163,11 +164,20 @@ mkdir -p release/clash/classical
 	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/cn.txt
 } > release/clash/classical/cn.txt
 
+awk -F '/' '/^server=/{printf "+.%s\n", $2}' \
+	cache/accelerated-domains.china.conf \
+	cache/apple.china.conf \
+	cache/google.china.conf \
+> release/clash/domain/cn.txt
+
 {
 	echo payload:
 	awk '{printf "- DOMAIN-SUFFIX,%s\n", $1}' cache/gfwlist_domain.txt
 	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/gfw.txt
 } > release/clash/classical/gfw.txt
+
+awk '{printf "+.%s\n", $1}' cache/gfwlist_domain.txt extra/gfw.txt \
+ > release/clash/domain/gfw.txt
 
 {
 	echo payload:
@@ -175,20 +185,35 @@ mkdir -p release/clash/classical
 	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/block.txt
 } > release/clash/classical/block.txt
 
+{
+	awk '/^0.0.0.0/ {printf "+.%s\n", $2}' cache/blockhosts.txt 
+	sed 's#.*#+.\0#' extra/block.txt
+} > release/clash/domain/block.txt
+
+
 append_last_newline exclude/cn.txt
 while read -r line; do
 	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/cn.txt
 done < exclude/cn.txt
+while read -r line; do
+	sed -i "/^+.${line}$/d" release/clash/domain/cn.txt
+done < exclude/cn.txt
+
 
 append_last_newline exclude/gfw.txt
 while read -r line; do
 	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/gfw.txt
+done < exclude/gfw.txt
+while read -r line; do
+	sed -i "/^+.${line}$/d" release/clash/domain/gfw.txt
 done < exclude/gfw.txt
 
 append_last_newline exclude/block.txt
 while read -r line; do
 	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/block.txt
 done < exclude/block.txt
-
+while read -r line; do
+	sed -i "/^+.${line}$/d" release/clash/domain/block.txt
+done < exclude/block.txt
 
 tar -cavf release.tar.gz -C release .
