@@ -63,7 +63,7 @@ tmpdir=$(mktemp -d)
 update_cnt=0
 
 complete_wget -q \
-	"https://cokebar.github.io/gfwlist2dnsmasq/gfwlist_domain.txt" \
+	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/gfwlist/gfwlist.txt" \
 	$tmpdir/gfwlist_domain.txt && {
 compare_ff $tmpdir/gfwlist_domain.txt cache/gfwlist_domain.txt ||
 	{
@@ -190,5 +190,16 @@ while read -r line; do
 	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/block.txt
 done < exclude/block.txt
 
+
+mkdir -p release/clash/domain
+awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
+	release/clash/classical/cn.txt \
+	> release/clash/domain/cn.txt
+awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
+	release/clash/classical/gfw.txt \
+	> release/clash/domain/gfw.txt
+awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
+	release/clash/classical/block.txt \
+	> release/clash/domain/block.txt
 
 tar -cavf release.tar.gz -C release .
