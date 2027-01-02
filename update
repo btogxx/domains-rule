@@ -230,7 +230,7 @@ awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
 	> release/clash/domain/gfw.txt
 awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
 	release/clash/classical/block.txt \
-	> release/clash/domain/block.txt
+	> release/clash/domain/blocked.txt
 
 cd release/clash/domain
 md5sum * > hashes.md5
@@ -239,6 +239,7 @@ cd -
 mkdir -p release/chinadns
 sed 's/^+\.\(.*\)$/\1/' release/clash/domain/cn.txt > release/chinadns/chnlist.txt
 sed 's/^+\.\(.*\)$/\1/' release/clash/domain/gfw.txt > release/chinadns/gfwlist.txt
+sed 's/^+\.\(.*\)$/\1/' release/clash/domain/blocked.txt > release/chinadns/blocked.hosts
 cp cache/chnroute.txt release/chinadns
 cp cache/chnroute6.txt release/chinadns
 
