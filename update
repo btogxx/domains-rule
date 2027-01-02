@@ -63,17 +63,6 @@ tmpdir=$(mktemp -d)
 update_cnt=0
 
 complete_wget -q \
-	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/gfwlist/gfwlist.txt" \
-	$tmpdir/gfwlist.txt && {
-compare_ff $tmpdir/gfwlist.txt cache/gfwlist.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "gfwlist.txt changed"
-		mv $tmpdir/gfwlist.txt cache/gfwlist.txt
-	}
-}
-
-complete_wget -q \
 	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/chnroute/chnroute.txt" \
 	$tmpdir/chnroute.txt && {
 compare_ff $tmpdir/chnroute.txt cache/chnroute.txt ||
@@ -92,6 +81,17 @@ compare_ff $tmpdir/chnroute6.txt cache/chnroute6.txt ||
 		update_cnt=$((update_cnt + 1))
 		echo "chnroute6.txt changed"
 		mv $tmpdir/chnroute6.txt cache/chnroute6.txt
+	}
+}
+
+complete_wget -q \
+	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/gfwlist/gfwlist.txt" \
+	$tmpdir/gfwlist.txt && {
+compare_ff $tmpdir/gfwlist.txt cache/gfwlist.txt ||
+	{
+		update_cnt=$((update_cnt + 1))
+		echo "gfwlist.txt changed"
+		mv $tmpdir/gfwlist.txt cache/gfwlist.txt
 	}
 }
 
@@ -133,10 +133,6 @@ compare_ff $tmpdir/chnlist.txt cache/chnlist.txt ||
 		mv $tmpdir/chnlist.txt cache/chnlist.txt
 	}
 }
-
-
-
-
 
 complete_wget -q \
 	"https://github.com/StevenBlack/hosts/raw/master/hosts" \
@@ -221,6 +217,9 @@ while read -r line; do
 	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/block.txt
 done < exclude/block.txt
 
+cd release/clash/classical
+md5sum * > hashes.md5
+cd -
 
 mkdir -p release/clash/domain
 awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
@@ -233,10 +232,18 @@ awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
 	release/clash/classical/block.txt \
 	> release/clash/domain/block.txt
 
+cd release/clash/domain
+md5sum * > hashes.md5
+cd -
+
 mkdir -p release/chinadns
 sed 's/^+\.\(.*\)$/\1/' release/clash/domain/cn.txt > release/chinadns/chnlist.txt
 sed 's/^+\.\(.*\)$/\1/' release/clash/domain/gfw.txt > release/chinadns/gfwlist.txt
 cp cache/chnroute.txt release/chinadns
 cp cache/chnroute6.txt release/chinadns
+
+cd release/chinadns
+md5sum * > hashes.md5
+cd -
 
 tar -cavf release.tar.gz -C release .
