@@ -1,12 +1,7 @@
 #! /bin/sh
 
 complete_wget() {
-	local quiet url fn logf r1 r2
-	quiet=false
-	([ $# -gt 0 ] && [ "$1" = "-q" ]) && {
-		quiet=true
-		shift
-	}
+	local url fn logf r1 r2
 	case $# in
 	1)
 		url=$1
@@ -20,10 +15,7 @@ complete_wget() {
 		return 1
 	esac
 	logf=$(mktemp)
-	LANG=en wget -c -O "$fn" "$url" 2>&1 |
-		($quiet &&
-			tee $logf >/dev/null ||
-			tee $logf)
+	LANG=en wget -c -O "$fn" "$url" 2>&1 | tee $logf >/dev/null
 
 	grep -Ev "^$" $logf | tail -1 | grep -q "saved"
 	r1=$?
@@ -32,21 +24,25 @@ complete_wget() {
 	rm $logf
 	[ $r1 -eq 0 ] && return 0
 	[ $r2 -eq 0 ] && return 0
-	$quiet || {
-		printf "\033[31m"
-		echo complete_wget $url failed
-		printf "\033[0m"
-	}
+
+	printf "\033[31m"
+	echo complete_wget $url failed
+	printf "\033[0m"
+
 	return 2
 }
 
-compare_ff() {
-	[ -f $1 -a -f $2 ] && {
-		[ "$(sha256sum $1 | awk '{print $1}')" = "$(sha256sum $2 | awk '{print $1}')" ] &&
-			return 0
-	}
-	return 1
+update_cache() {
+	local url=$1
+	local fn=$2
+	local ft=$(mktemp)
+	complete_wget "$url" "$ft" || return 1
+	cmp -s "$ft" "$fn" && return 0
+	echo $(basename "$fn") changed
+	mv "$ft" "$fn"
+	update_cnt=$((update_cnt + 1))
 }
+
 
 append_last_newline() {
 	[ -s $1 ] && {
@@ -62,88 +58,30 @@ tmpdir=$(mktemp -d)
 
 update_cnt=0
 
-complete_wget -q \
+update_cache \
 	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/chnroute/chnroute.txt" \
-	$tmpdir/chnroute.txt && {
-compare_ff $tmpdir/chnroute.txt cache/chnroute.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "chnroute.txt changed"
-		mv $tmpdir/chnroute.txt cache/chnroute.txt
-	}
-}
-
-complete_wget -q \
+	cache/chnroute.txt
+update_cache \
 	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/chnroute/chnroute6.txt" \
-	$tmpdir/chnroute6.txt && {
-compare_ff $tmpdir/chnroute6.txt cache/chnroute6.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "chnroute6.txt changed"
-		mv $tmpdir/chnroute6.txt cache/chnroute6.txt
-	}
-}
-
-complete_wget -q \
+	cache/chnroute6.txt
+update_cache \
 	"https://github.com/pexcn/daily/raw/refs/heads/gh-pages/gfwlist/gfwlist.txt" \
-	$tmpdir/gfwlist.txt && {
-compare_ff $tmpdir/gfwlist.txt cache/gfwlist.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "gfwlist.txt changed"
-		mv $tmpdir/gfwlist.txt cache/gfwlist.txt
-	}
-}
+	cache/gfwlist.txt
 
-complete_wget -q \
+update_cache \
 	"https://github.com/felixonmars/dnsmasq-china-list/raw/master/accelerated-domains.china.conf" \
-	$tmpdir/accelerated-domains.china.conf &&
-complete_wget -q \
+	cache/accelerated-domains.china.conf
+update_cache \
 	"https://github.com/felixonmars/dnsmasq-china-list/raw/master/apple.china.conf" \
-	$tmpdir/apple.china.conf &&
-complete_wget -q \
+	cache/apple.china.conf
+update_cache \
 	"https://github.com/felixonmars/dnsmasq-china-list/raw/master/google.china.conf" \
-	$tmpdir/google.china.conf && {
-compare_ff $tmpdir/accelerated-domains.china.conf cache/accelerated-domains.china.conf ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "accelerated-domains.china.conf changed"
-		mv $tmpdir/accelerated-domains.china.conf cache/accelerated-domains.china.conf
-	}
-compare_ff $tmpdir/apple.china.conf cache/apple.china.conf ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "apple.china.conf changed"
-		mv $tmpdir/apple.china.conf cache/apple.china.conf
-	}
-compare_ff $tmpdir/google.china.conf cache/google.china.conf ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "google.china.conf changed"
-		mv $tmpdir/google.china.conf cache/google.china.conf
-	}
-awk -F '/' '/^server=/{print $2}' \
-	cache/accelerated-domains.china.conf \
-	cache/apple.china.conf \
-	cache/google.china.conf | sort | uniq > $tmpdir/chnlist.txt
-compare_ff $tmpdir/chnlist.txt cache/chnlist.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "chnlist.txt changed"
-		mv $tmpdir/chnlist.txt cache/chnlist.txt
-	}
-}
+	cache/google.china.conf
 
-complete_wget -q \
+
+update_cache \
 	"https://github.com/StevenBlack/hosts/raw/master/hosts" \
-	$tmpdir/blockhosts.txt && {
-compare_ff $tmpdir/blockhosts.txt cache/blockhosts.txt ||
-	{
-		update_cnt=$((update_cnt + 1))
-		echo "blockhosts.txt changed"
-		mv $tmpdir/blockhosts.txt cache/blockhosts.txt
-	}
-}
+	cache/blockhosts.txt
 
 rm -rf $tmpdir
 
@@ -157,7 +95,7 @@ tmpf=$(mktemp)
 [ ! -f extra/block.txt ] &&
 	touch extra/block.txt
 md5sum $(find extra -name '*.txt') > $tmpf
-compare_ff extra/hashes.md5 $tmpf || {
+cmp -s extra/hashes.md5 $tmpf || {
 	update_cnt=$((update_cnt + 1))
 	cp $tmpf extra/hashes.md5
 }
@@ -171,7 +109,7 @@ compare_ff extra/hashes.md5 $tmpf || {
 [ ! -f exclude/block.txt ] &&
 	touch exclude/block.txt
 md5sum $(find exclude -name '*.txt') > $tmpf
-compare_ff exclude/hashes.md5 $tmpf || {
+cmp -s exclude/hashes.md5 $tmpf || {
 	update_cnt=$((update_cnt + 1))
 	cp $tmpf exclude/hashes.md5
 }
@@ -179,71 +117,80 @@ rm -f $tmpf
 
 [ $update_cnt -eq 0 ] && exit 0
 
-mkdir -p release/clash/classical
+mkdir -p release/chinadns
+cp cache/chnroute.txt release/chinadns/chnroute.txt
+cp cache/chnroute6.txt release/chinadns/chnroute6.txt
 
 {
-	echo payload:
-	awk -F'/' '/^server=/{printf "- DOMAIN-SUFFIX,%s\n", $2}' \
+	cat cache/gfwlist.txt
+	cat extra/gfw.txt
+} | sort | uniq >release/chinadns/gfwlist.txt
+
+{
+	awk '/^0.0.0.0/{print $2}' cache/blockhosts.txt
+	cat extra/block.txt
+} | sort | uniq >release/chinadns/blocked.hosts
+
+{
+	awk -F '/' '/^server=/{print $2}' \
 		cache/accelerated-domains.china.conf \
 		cache/apple.china.conf \
 		cache/google.china.conf
-	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/cn.txt
-} > release/clash/classical/cn.txt
-
-{
-	echo payload:
-	awk '{printf "- DOMAIN-SUFFIX,%s\n", $1}' cache/gfwlist.txt
-	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/gfw.txt
-} > release/clash/classical/gfw.txt
-
-{
-	echo payload:
-	awk '/^0.0.0.0/ {printf "- DOMAIN-SUFFIX,%s\n", $2}' cache/blockhosts.txt
-	sed 's#.*#- DOMAIN-SUFFIX,\0#' extra/block.txt
-} > release/clash/classical/block.txt
+	cat extra/cn.txt
+} | sort | uniq > release/chinadns/chnlist.txt
 
 append_last_newline exclude/cn.txt
 while read -r line; do
-	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/cn.txt
+	sed -i "/^${line}$/d" release/chinadns/chnlist.txt
 done < exclude/cn.txt
 
 append_last_newline exclude/gfw.txt
 while read -r line; do
-	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/gfw.txt
+	sed -i "/^${line}$/d" release/chinadns/gfwlist.txt
 done < exclude/gfw.txt
 
 append_last_newline exclude/block.txt
 while read -r line; do
-	sed -i "/^- DOMAIN-SUFFIX,${line}$/d" release/clash/classical/block.txt
+	sed -i "/^${line}$/d" release/chinadns/blocked.hosts
 done < exclude/block.txt
+
+cd release/chinadns
+md5sum * > hashes.md5
+cd -
+
+mkdir -p release/clash/classical
+
+{
+	echo payload:
+	awk '{printf "- DOMAIN-SUFFIX,%s\n", $0}' release/chinadns/chnlist.txt
+} > release/clash/classical/cn.txt
+
+{
+	echo payload:
+	awk '{printf "- DOMAIN-SUFFIX,%s\n", $0}' release/chinadns/gfwlist.txt
+} > release/clash/classical/gfw.txt
+
+{
+	echo payload:
+	awk '{printf "- DOMAIN-SUFFIX,%s\n", $0}' release/chinadns/blocked.hosts
+} > release/clash/classical/block.txt
 
 cd release/clash/classical
 md5sum * > hashes.md5
 cd -
 
 mkdir -p release/clash/domain
-awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
-	release/clash/classical/cn.txt \
+awk '{printf "+.%s\n", $0}' \
+	release/chinadns/chnlist.txt \
 	> release/clash/domain/cn.txt
-awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
-	release/clash/classical/gfw.txt \
+awk '{printf "+.%s\n", $0}' \
+	release/chinadns/gfwlist.txt \
 	> release/clash/domain/gfw.txt
-awk -F ',' '/DOMAIN-SUFFIX/{printf "+.%s\n", $2}' \
-	release/clash/classical/block.txt \
+awk '{printf "+.%s\n", $0}' \
+	release/chinadns/blocked.hosts \
 	> release/clash/domain/blocked.txt
 
 cd release/clash/domain
-md5sum * > hashes.md5
-cd -
-
-mkdir -p release/chinadns
-sed 's/^+\.\(.*\)$/\1/' release/clash/domain/cn.txt > release/chinadns/chnlist.txt
-sed 's/^+\.\(.*\)$/\1/' release/clash/domain/gfw.txt > release/chinadns/gfwlist.txt
-sed 's/^+\.\(.*\)$/\1/' release/clash/domain/blocked.txt > release/chinadns/blocked.hosts
-cp cache/chnroute.txt release/chinadns
-cp cache/chnroute6.txt release/chinadns
-
-cd release/chinadns
 md5sum * > hashes.md5
 cd -
 
