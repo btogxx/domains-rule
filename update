@@ -116,7 +116,7 @@ cp cache/chnroute6.txt release/chinadns/chnroute6.txt
 cp cache/gfwlist.txt release/chinadns/gfwlist.txt
 awk 'NF' extra/gfw.txt >>release/chinadns/gfwlist.txt
 
-awk '/^0.0.0.0/{print $2}' cache/blockhosts.txt >release/chinadns/blocked.hosts
+awk '/^0.0.0.0/{ if ($2 != "0.0.0.0") print $2}' cache/blockhosts.txt >release/chinadns/blocked.hosts
 awk 'NF' extra/block.txt >>release/chinadns/blocked.hosts
 
 awk -F '/' '/^server=/{print $2}' \
